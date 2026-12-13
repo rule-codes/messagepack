@@ -1,7 +1,7 @@
 #if (os(macOS) || os(Linux)) && !DEBUG
     import Benchmark
     import Byte
-    import Messagepack
+    import MessagePack
     import Testing
 
     extension Allocations {

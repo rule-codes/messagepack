@@ -12,22 +12,22 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
-        .library(name: "Messagepack", targets: ["Messagepack"])
+        .library(name: "MessagePack", targets: ["MessagePack"])
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/byte", branch: "main")
     ],
     targets: [
         .target(
-            name: "Messagepack",
+            name: "MessagePack",
             dependencies: [
                 .product(name: "Byte", package: "byte")
             ]
         ),
         .testTarget(
-            name: "Messagepack Tests",
+            name: "MessagePack Tests",
             dependencies: [
-                .target(name: "Messagepack")
+                .target(name: "MessagePack")
             ]
         ),
     ],

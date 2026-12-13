@@ -1,4 +1,4 @@
-import Messagepack
+import MessagePack
 import Testing
 
 enum `MessagePack.Reader Tests` {}

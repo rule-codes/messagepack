@@ -1,4 +1,4 @@
-import Messagepack
+import MessagePack
 import Testing
 
 enum `MessagePack.Timestamp Tests` {}
