@@ -5,8 +5,8 @@
     import Testing
 
     extension Allocations {
-        nonisolated(unsafe) static let msgpack7: Msgpack.MessagePack.Value = Msgpack.MessagePack.Value.`nil`
-        nonisolated(unsafe) static let msgpack14: (Msgpack.MessagePack.Value, Msgpack.MessagePack.Value) = (Self.msgpack7, Self.msgpack7)
+        static let msgpack7: Msgpack.MessagePack.Value = Msgpack.MessagePack.Value.`nil`
+        static let msgpack14: (Msgpack.MessagePack.Value, Msgpack.MessagePack.Value) = (Self.msgpack7, Self.msgpack7)
 
         @Test
         func `Msgpack.MessagePack.Value.init(dictionaryLiteral:) allocates 1`() {
