@@ -1,6 +1,6 @@
 public import Byte
 
-extension Msgpack.MessagePack {
+extension MessagePack {
 
     public enum Value: Sendable {
 
@@ -8,7 +8,7 @@ extension Msgpack.MessagePack {
 
         case boolean(Bool)
 
-        case integer(Msgpack.MessagePack.Integer)
+        case integer(MessagePack.Integer)
 
         case float32(Float)
 
@@ -18,30 +18,30 @@ extension Msgpack.MessagePack {
 
         case binary([Byte])
 
-        case array([Msgpack.MessagePack.Value])
+        case array([MessagePack.Value])
 
-        case map([Msgpack.MessagePack.Pair])
+        case map([MessagePack.Pair])
 
-        case `extension`(Msgpack.MessagePack.Extension)
+        case `extension`(MessagePack.Extension)
     }
 }
 
-extension Msgpack.MessagePack.Value {
+extension MessagePack.Value {
 
     static let depth = 512
 
     public init(decoding bytes: [Byte]) throws(Error) {
-        var reader = Msgpack.MessagePack.Reader(bytes)
+        var reader = MessagePack.Reader(bytes)
         try self.init(reading: &reader)
         guard reader.isAtEnd else { throw .trailing(offset: reader.offset) }
     }
 
-    public init(reading reader: inout Msgpack.MessagePack.Reader) throws(Error) {
+    public init(reading reader: inout MessagePack.Reader) throws(Error) {
         var frames: [Frame] = []
         while true {
             let start = reader.offset
-            let token: Msgpack.MessagePack.Token
-            do throws(Msgpack.MessagePack.Error) {
+            let token: MessagePack.Token
+            do throws(MessagePack.Error) {
                 guard let next = try reader.next() else {
                     throw .truncated(offset: start)
                 }
@@ -58,10 +58,10 @@ extension Msgpack.MessagePack.Value {
                 value = .boolean(boolean)
 
             case .signed(let signed):
-                value = .integer(Msgpack.MessagePack.Integer(signed))
+                value = .integer(MessagePack.Integer(signed))
 
             case .unsigned(let unsigned):
-                value = .integer(Msgpack.MessagePack.Integer(unsigned))
+                value = .integer(MessagePack.Integer(unsigned))
 
             case .float32(let float):
                 value = .float32(float)
@@ -79,7 +79,7 @@ extension Msgpack.MessagePack.Value {
                 value = .binary(Array(reader.bytes[range]))
 
             case .extension(let type, let range):
-                value = .extension(Msgpack.MessagePack.Extension(type: type, data: Array(reader.bytes[range])))
+                value = .extension(MessagePack.Extension(type: type, data: Array(reader.bytes[range])))
 
             case .array(let count):
                 guard count > 0 else {
@@ -113,7 +113,7 @@ extension Msgpack.MessagePack.Value {
     }
 }
 
-extension Msgpack.MessagePack.Value {
+extension MessagePack.Value {
 
     public var bytes: [Byte] {
         var bytes: [Byte] = []
@@ -200,7 +200,7 @@ extension Msgpack.MessagePack.Value {
         }
     }
 
-    private static func encode(_ integer: Msgpack.MessagePack.Integer, into bytes: inout [Byte]) {
+    private static func encode(_ integer: MessagePack.Integer, into bytes: inout [Byte]) {
         let magnitude = integer.magnitude
         if !integer.negative {
             switch magnitude {
@@ -285,7 +285,7 @@ extension Msgpack.MessagePack.Value {
     }
 }
 
-extension Msgpack.MessagePack.Value: Equatable {
+extension MessagePack.Value: Equatable {
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
         switch (lhs, rhs) {
@@ -325,44 +325,44 @@ extension Msgpack.MessagePack.Value: Equatable {
     }
 }
 
-extension Msgpack.MessagePack.Value: ExpressibleByNilLiteral {
+extension MessagePack.Value: ExpressibleByNilLiteral {
 
     public init(nilLiteral: ()) {
         self = .nil
     }
 }
 
-extension Msgpack.MessagePack.Value: ExpressibleByIntegerLiteral {
+extension MessagePack.Value: ExpressibleByIntegerLiteral {
 
     public init(integerLiteral value: Int64) {
-        self = .integer(Msgpack.MessagePack.Integer(value))
+        self = .integer(MessagePack.Integer(value))
     }
 }
 
-extension Msgpack.MessagePack.Value: ExpressibleByFloatLiteral {
+extension MessagePack.Value: ExpressibleByFloatLiteral {
 
     public init(floatLiteral value: Double) {
         self = .float64(value)
     }
 }
 
-extension Msgpack.MessagePack.Value: ExpressibleByStringLiteral {
+extension MessagePack.Value: ExpressibleByStringLiteral {
 
     public init(stringLiteral value: String) {
         self = .string(value)
     }
 }
 
-extension Msgpack.MessagePack.Value: ExpressibleByArrayLiteral {
+extension MessagePack.Value: ExpressibleByArrayLiteral {
 
-    public init(arrayLiteral elements: Msgpack.MessagePack.Value...) {
+    public init(arrayLiteral elements: MessagePack.Value...) {
         self = .array(elements)
     }
 }
 
-extension Msgpack.MessagePack.Value: ExpressibleByDictionaryLiteral {
+extension MessagePack.Value: ExpressibleByDictionaryLiteral {
 
-    public init(dictionaryLiteral elements: (Msgpack.MessagePack.Value, Msgpack.MessagePack.Value)...) {
-        self = .map(elements.map { Msgpack.MessagePack.Pair($0.0, $0.1) })
+    public init(dictionaryLiteral elements: (MessagePack.Value, MessagePack.Value)...) {
+        self = .map(elements.map { MessagePack.Pair($0.0, $0.1) })
     }
 }

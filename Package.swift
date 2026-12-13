@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "msgpack-org-messagepack",
+    name: "messagepack",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),
@@ -12,22 +12,22 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
-        .library(name: "Msgpack Messagepack", targets: ["Msgpack Messagepack"])
+        .library(name: "Messagepack", targets: ["Messagepack"])
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/byte", branch: "main")
     ],
     targets: [
         .target(
-            name: "Msgpack Messagepack",
+            name: "Messagepack",
             dependencies: [
                 .product(name: "Byte", package: "byte")
             ]
         ),
         .testTarget(
-            name: "Msgpack Messagepack Tests",
+            name: "Messagepack Tests",
             dependencies: [
-                .target(name: "Msgpack Messagepack")
+                .target(name: "Messagepack")
             ]
         ),
     ],

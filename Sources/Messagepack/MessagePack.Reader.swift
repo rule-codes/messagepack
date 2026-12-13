@@ -1,6 +1,6 @@
 public import Byte
 
-extension Msgpack.MessagePack {
+extension MessagePack {
 
     public struct Reader: Sendable {
 
@@ -15,16 +15,16 @@ extension Msgpack.MessagePack {
     }
 }
 
-extension Msgpack.MessagePack.Reader {
+extension MessagePack.Reader {
 
     public var isAtEnd: Bool { offset == bytes.count }
 
-    public mutating func next() throws(Msgpack.MessagePack.Error) -> Msgpack.MessagePack.Token? {
+    public mutating func next() throws(MessagePack.Error) -> MessagePack.Token? {
         let start = offset
         guard start < bytes.count else { return nil }
         let lead = bytes[start].bitPattern
         var cursor = start + 1
-        let token: Msgpack.MessagePack.Token
+        let token: MessagePack.Token
         switch lead {
         case 0x00...0x7f:
             token = .unsigned(UInt64(lead))
@@ -101,7 +101,7 @@ extension Msgpack.MessagePack.Reader {
         return token
     }
 
-    public mutating func skip() throws(Msgpack.MessagePack.Error) {
+    public mutating func skip() throws(MessagePack.Error) {
         var pending: UInt64 = 1
         while pending > 0 {
             guard let token = try next() else { throw .truncated(offset: offset) }
@@ -119,7 +119,7 @@ extension Msgpack.MessagePack.Reader {
         }
     }
 
-    private func integer(_ width: UInt8, _ cursor: inout Int, _ start: Int) throws(Msgpack.MessagePack.Error) -> UInt64 {
+    private func integer(_ width: UInt8, _ cursor: inout Int, _ start: Int) throws(MessagePack.Error) -> UInt64 {
         let count = Int(width)
         guard bytes.count - cursor >= count else { throw .truncated(offset: start) }
         var value: UInt64 = 0
@@ -130,7 +130,7 @@ extension Msgpack.MessagePack.Reader {
         return value
     }
 
-    private func range(_ length: UInt64, _ cursor: inout Int, _ start: Int) throws(Msgpack.MessagePack.Error) -> Range<Int> {
+    private func range(_ length: UInt64, _ cursor: inout Int, _ start: Int) throws(MessagePack.Error) -> Range<Int> {
         guard let count = Int(exactly: length), count <= bytes.count - cursor else {
             throw .truncated(offset: start)
         }

@@ -1,21 +1,21 @@
-import Msgpack_Messagepack
+import Messagepack
 import Testing
 
-enum `Msgpack.MessagePack.Reader Tests` {}
+enum `MessagePack.Reader Tests` {}
 
-extension `Msgpack.MessagePack.Reader Tests` {
+extension `MessagePack.Reader Tests` {
     static func bytes(_ values: [UInt8]) -> [Byte] {
         [Byte](bitPatterns: values)
     }
 
-    static func token(_ values: [UInt8]) throws(Msgpack.MessagePack.Error) -> Msgpack.MessagePack.Token? {
-        var reader = Msgpack.MessagePack.Reader(bytes(values))
+    static func token(_ values: [UInt8]) throws(MessagePack.Error) -> MessagePack.Token? {
+        var reader = MessagePack.Reader(bytes(values))
         let token = try reader.next()
         #expect(reader.isAtEnd)
         return token
     }
 
-    static let formats: [([UInt8], Msgpack.MessagePack.Token)] = [
+    static let formats: [([UInt8], MessagePack.Token)] = [
         ([0x00], .unsigned(0)),
         ([0x7f], .unsigned(127)),
         ([0x80], .map(count: 0)),
@@ -100,22 +100,22 @@ extension `Msgpack.MessagePack.Reader Tests` {
 
     @Suite
     struct `Reader` {
-        @Test(arguments: `Msgpack.MessagePack.Reader Tests`.formats)
-        func `every format is read as one token`(_ input: [UInt8], _ expected: Msgpack.MessagePack.Token) throws {
-            #expect(try `Msgpack.MessagePack.Reader Tests`.token(input) == expected)
+        @Test(arguments: `MessagePack.Reader Tests`.formats)
+        func `every format is read as one token`(_ input: [UInt8], _ expected: MessagePack.Token) throws {
+            #expect(try `MessagePack.Reader Tests`.token(input) == expected)
         }
 
         @Test
         func `the end of the input is nil, not an error`() throws {
-            var reader = Msgpack.MessagePack.Reader([])
+            var reader = MessagePack.Reader([])
             #expect(try reader.next() == nil)
             #expect(reader.isAtEnd)
         }
 
         @Test
         func `an array of strings is skimmed as ranges of the input`() throws {
-            let input = `Msgpack.MessagePack.Reader Tests`.bytes([0x92, 0xa1, 0x61, 0xa2, 0x62, 0x63])
-            var reader = Msgpack.MessagePack.Reader(input)
+            let input = `MessagePack.Reader Tests`.bytes([0x92, 0xa1, 0x61, 0xa2, 0x62, 0x63])
+            var reader = MessagePack.Reader(input)
             #expect(try reader.next() == .array(count: 2))
             #expect(try reader.next() == .string(2..<3))
             #expect(try reader.next() == .string(4..<6))
@@ -124,8 +124,8 @@ extension `Msgpack.MessagePack.Reader Tests` {
 
         @Test
         func `skip passes over one whole value`() throws {
-            let input = `Msgpack.MessagePack.Reader Tests`.bytes([0x93, 0xa1, 0x61, 0x92, 0x01, 0x81, 0x02, 0x03, 0xc3, 0xc0])
-            var reader = Msgpack.MessagePack.Reader(input)
+            let input = `MessagePack.Reader Tests`.bytes([0x93, 0xa1, 0x61, 0x92, 0x01, 0x81, 0x02, 0x03, 0xc3, 0xc0])
+            var reader = MessagePack.Reader(input)
             try reader.skip()
             #expect(reader.offset == 9)
             #expect(try reader.next() == .nil)
@@ -133,13 +133,13 @@ extension `Msgpack.MessagePack.Reader Tests` {
 
         @Test
         func `the never used byte is refused with its offset`() throws {
-            #expect(throws: Msgpack.MessagePack.Error.unused(offset: 0)) {
-                _ = try `Msgpack.MessagePack.Reader Tests`.token([0xc1])
+            #expect(throws: MessagePack.Error.unused(offset: 0)) {
+                _ = try `MessagePack.Reader Tests`.token([0xc1])
             }
-            var reader = Msgpack.MessagePack.Reader(`Msgpack.MessagePack.Reader Tests`.bytes([0x92, 0x01, 0xc1]))
+            var reader = MessagePack.Reader(`MessagePack.Reader Tests`.bytes([0x92, 0x01, 0xc1]))
             #expect(try reader.next() == .array(count: 2))
             #expect(try reader.next() == .unsigned(1))
-            #expect(throws: Msgpack.MessagePack.Error.unused(offset: 2)) {
+            #expect(throws: MessagePack.Error.unused(offset: 2)) {
                 _ = try reader.next()
             }
             #expect(reader.offset == 2)
@@ -147,9 +147,9 @@ extension `Msgpack.MessagePack.Reader Tests` {
 
         @Test
         func `a cut short token is refused at its own offset and leaves the reader where it was`() throws {
-            var reader = Msgpack.MessagePack.Reader(`Msgpack.MessagePack.Reader Tests`.bytes([0xc0, 0xdb, 0x00, 0x00, 0x00, 0x05, 0x61]))
+            var reader = MessagePack.Reader(`MessagePack.Reader Tests`.bytes([0xc0, 0xdb, 0x00, 0x00, 0x00, 0x05, 0x61]))
             #expect(try reader.next() == .nil)
-            #expect(throws: Msgpack.MessagePack.Error.truncated(offset: 1)) {
+            #expect(throws: MessagePack.Error.truncated(offset: 1)) {
                 _ = try reader.next()
             }
             #expect(reader.offset == 1)
@@ -157,24 +157,24 @@ extension `Msgpack.MessagePack.Reader Tests` {
 
         @Test
         func `a length past the end is truncation, even at the largest length`() throws {
-            #expect(throws: Msgpack.MessagePack.Error.truncated(offset: 0)) {
-                _ = try `Msgpack.MessagePack.Reader Tests`.token([0xc6, 0xff, 0xff, 0xff, 0xff])
+            #expect(throws: MessagePack.Error.truncated(offset: 0)) {
+                _ = try `MessagePack.Reader Tests`.token([0xc6, 0xff, 0xff, 0xff, 0xff])
             }
-            #expect(throws: Msgpack.MessagePack.Error.truncated(offset: 0)) {
-                _ = try `Msgpack.MessagePack.Reader Tests`.token([0xc9, 0xff, 0xff, 0xff, 0xff, 0x01])
+            #expect(throws: MessagePack.Error.truncated(offset: 0)) {
+                _ = try `MessagePack.Reader Tests`.token([0xc9, 0xff, 0xff, 0xff, 0xff, 0x01])
             }
         }
 
         @Test
         func `every prefix of a document with every format is truncated, never a trap`() throws {
-            let document = `Msgpack.MessagePack.Reader Tests`.document
-            var whole = Msgpack.MessagePack.Reader(`Msgpack.MessagePack.Reader Tests`.bytes(document))
+            let document = `MessagePack.Reader Tests`.document
+            var whole = MessagePack.Reader(`MessagePack.Reader Tests`.bytes(document))
             try whole.skip()
             #expect(whole.isAtEnd)
             for length in document.indices {
-                let prefix = `Msgpack.MessagePack.Reader Tests`.bytes(Array(document[..<length]))
-                var reader = Msgpack.MessagePack.Reader(prefix)
-                do throws(Msgpack.MessagePack.Error) {
+                let prefix = `MessagePack.Reader Tests`.bytes(Array(document[..<length]))
+                var reader = MessagePack.Reader(prefix)
+                do throws(MessagePack.Error) {
                     try reader.skip()
                     Issue.record("prefix \(length) skipped")
                 } catch .truncated(let offset) {
@@ -182,8 +182,8 @@ extension `Msgpack.MessagePack.Reader Tests` {
                 } catch {
                     Issue.record("unexpected \(error) at prefix \(length)")
                 }
-                var tokens = Msgpack.MessagePack.Reader(prefix)
-                do throws(Msgpack.MessagePack.Error) {
+                var tokens = MessagePack.Reader(prefix)
+                do throws(MessagePack.Error) {
                     while try tokens.next() != nil {}
                 } catch .truncated(let offset) {
                     #expect(offset == tokens.offset)
@@ -191,8 +191,8 @@ extension `Msgpack.MessagePack.Reader Tests` {
                 } catch {
                     Issue.record("unexpected \(error) at prefix \(length)")
                 }
-                do throws(Msgpack.MessagePack.Value.Error) {
-                    _ = try Msgpack.MessagePack.Value(decoding: prefix)
+                do throws(MessagePack.Value.Error) {
+                    _ = try MessagePack.Value(decoding: prefix)
                     Issue.record("prefix \(length) decoded")
                 } catch .read(.truncated(let offset)) {
                     #expect(offset <= length)

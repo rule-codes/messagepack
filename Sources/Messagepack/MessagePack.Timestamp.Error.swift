@@ -1,4 +1,4 @@
-extension Msgpack.MessagePack.Timestamp {
+extension MessagePack.Timestamp {
 
     public enum Error: Swift::Error, Sendable, Hashable {
 
