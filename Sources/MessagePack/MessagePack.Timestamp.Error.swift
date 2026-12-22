@@ -1,6 +1,6 @@
 extension MessagePack.Timestamp {
 
-    public enum Error: Swift::Error, Sendable, Hashable {
+    public enum Error: Swift::Error, Hashable {
 
         case type(Int8)
 

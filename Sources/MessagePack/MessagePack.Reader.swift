@@ -138,3 +138,6 @@ extension MessagePack.Reader {
         return cursor..<cursor + count
     }
 }
+
+extension MessagePack.Reader: Swift.Equatable {}
+extension MessagePack.Reader: Swift.Hashable {}

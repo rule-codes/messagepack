@@ -12,3 +12,5 @@ extension MessagePack {
         }
     }
 }
+
+extension MessagePack.Pair: Swift.Hashable {}

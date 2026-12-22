@@ -25,3 +25,5 @@ extension MessagePack {
         case `extension`(type: Int8, data: Range<Int>)
     }
 }
+
+extension MessagePack.Token: Swift.Hashable {}

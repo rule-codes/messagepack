@@ -366,3 +366,5 @@ extension MessagePack.Value: ExpressibleByDictionaryLiteral {
         self = .map(elements.map { MessagePack.Pair($0.0, $0.1) })
     }
 }
+
+extension MessagePack.Value: Swift.Hashable {}
