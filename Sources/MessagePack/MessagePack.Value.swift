@@ -242,7 +242,7 @@ extension MessagePack.Value {
 
     private static func length(_ count: Int) -> UInt64 {
         guard let length = UInt64(exactly: count), length <= 0xffff_ffff else {
-            preconditionFailure("MessagePack holds at most 2^32 - 1 bytes, elements or pairs in one value")
+            preconditionFailure()
         }
         return length
     }
