@@ -1,6 +1,6 @@
 # messagepack
 
-Use this package when you need to read or write MessagePack, the binary format specified at msgpack.org, and import the Msgpack Messagepack product, whose types live under Msgpack.MessagePack, the format under its home msgpack.org.
+Use this package when you need to read or write MessagePack, the binary format specified at msgpack.org: the MessagePack product gives you MessagePack.Value, which you decode from bytes with MessagePack.Value(decoding:) and encode with .bytes.
 
 Class: standard.
 
