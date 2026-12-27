@@ -15,7 +15,9 @@ let package = Package(
         .library(name: "MessagePack", targets: ["MessagePack"])
     ],
     dependencies: [
-        .package(url: "https://github.com/rule-codes/byte", branch: "main")
+        .package(url: "https://github.com/rule-codes/byte", branch: "main"),
+        .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-8259", branch: "main"),
     ],
     targets: [
         .target(
@@ -27,8 +29,11 @@ let package = Package(
         .testTarget(
             name: "MessagePack Tests",
             dependencies: [
-                .target(name: "MessagePack")
-            ]
+                .target(name: "MessagePack"),
+                .product(name: "File System", package: "file-system"),
+                .product(name: "IETF RFC 8259", package: "ietf-rfc-8259"),
+            ],
+            exclude: ["Fixtures"]
         ),
     ],
     swiftLanguageModes: [.v6]
