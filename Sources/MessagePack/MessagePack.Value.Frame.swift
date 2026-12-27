@@ -4,20 +4,24 @@ extension MessagePack.Value {
 
         let kind: Kind
 
-        var remaining: UInt64
+        let count: UInt64
 
         var elements: [MessagePack.Value]
 
-        init(kind: Kind, count: UInt64, limit: Int) {
+        init(kind: Kind, count: UInt64, budget: inout Int) {
             self.kind = kind
-            self.remaining = count
+            self.count = count
             self.elements = []
-            self.elements.reserveCapacity(min(Int(clamping: count), limit))
+            let capacity = min(Int(clamping: count), budget)
+            budget &-= capacity
+            self.elements.reserveCapacity(capacity)
         }
     }
 }
 
 extension MessagePack.Value.Frame {
+
+    var isComplete: Bool { UInt64(elements.count) == count }
 
     var value: MessagePack.Value {
         switch kind {
@@ -25,8 +29,11 @@ extension MessagePack.Value.Frame {
             return .array(elements)
 
         case .map:
-            let pairs = stride(from: 0, to: elements.count, by: 2).map { index in
-                MessagePack.Pair(elements[index], elements[index + 1])
+            var pairs: [MessagePack.Pair] = []
+            pairs.reserveCapacity(elements.count / 2)
+            var iterator = elements.makeIterator()
+            while let key = iterator.next(), let value = iterator.next() {
+                pairs.append(MessagePack.Pair(key, value))
             }
             return .map(pairs)
         }

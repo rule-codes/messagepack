@@ -8,12 +8,12 @@ extension `MessagePack.Value Tests` {
         [Byte](bitPatterns: values)
     }
 
-    static func encoded(_ value: MessagePack.Value) -> [UInt8] {
-        value.bytes.map(\.bitPattern)
+    static func encoded(_ value: MessagePack.Value) throws(MessagePack.Value.Error) -> [UInt8] {
+        try value.bytes.map(\.bitPattern)
     }
 
-    static func header(_ value: MessagePack.Value, _ count: Int) -> [UInt8] {
-        Array(encoded(value).prefix(count))
+    static func header(_ value: MessagePack.Value, _ count: Int) throws(MessagePack.Value.Error) -> [UInt8] {
+        Array(try encoded(value).prefix(count))
     }
 
     static func string(_ length: Int) -> MessagePack.Value {
@@ -88,23 +88,23 @@ extension `MessagePack.Value Tests` {
     struct `Writing` {
         @Test(arguments: `MessagePack.Value Tests`.integers)
         func `an integer is written in its smallest format`(_ integer: MessagePack.Integer, _ expected: [UInt8]) throws {
-            #expect(`MessagePack.Value Tests`.encoded(.integer(integer)) == expected)
+            #expect(try `MessagePack.Value Tests`.encoded(.integer(integer)) == expected)
             #expect(try MessagePack.Value(decoding: `MessagePack.Value Tests`.bytes(expected)) == .integer(integer))
         }
 
         @Test
-        func `nil, booleans and floats are written in their one format`() {
-            #expect(`MessagePack.Value Tests`.encoded(nil) == [0xc0])
-            #expect(`MessagePack.Value Tests`.encoded(.boolean(false)) == [0xc2])
-            #expect(`MessagePack.Value Tests`.encoded(.boolean(true)) == [0xc3])
-            #expect(`MessagePack.Value Tests`.encoded(.float32(1.5)) == [0xca, 0x3f, 0xc0, 0x00, 0x00])
-            #expect(`MessagePack.Value Tests`.encoded(1.5) == [0xcb, 0x3f, 0xf8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
+        func `nil, booleans and floats are written in their one format`() throws {
+            #expect(try `MessagePack.Value Tests`.encoded(nil) == [0xc0])
+            #expect(try `MessagePack.Value Tests`.encoded(.boolean(false)) == [0xc2])
+            #expect(try `MessagePack.Value Tests`.encoded(.boolean(true)) == [0xc3])
+            #expect(try `MessagePack.Value Tests`.encoded(.float32(1.5)) == [0xca, 0x3f, 0xc0, 0x00, 0x00])
+            #expect(try `MessagePack.Value Tests`.encoded(1.5) == [0xcb, 0x3f, 0xf8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
         }
 
         @Test(arguments: `MessagePack.Value Tests`.strings)
         func `a string length picks fixstr or str 8, 16 or 32`(_ length: Int, _ header: [UInt8]) throws {
             let value = `MessagePack.Value Tests`.string(length)
-            let encoded = `MessagePack.Value Tests`.encoded(value)
+            let encoded = try `MessagePack.Value Tests`.encoded(value)
             #expect(Array(encoded.prefix(header.count)) == header)
             #expect(encoded.count == header.count + length)
             #expect(try MessagePack.Value(decoding: value.bytes) == value)
@@ -113,7 +113,7 @@ extension `MessagePack.Value Tests` {
         @Test(arguments: `MessagePack.Value Tests`.binaries)
         func `a binary length picks bin 8, 16 or 32`(_ length: Int, _ header: [UInt8]) throws {
             let value = MessagePack.Value.binary([Byte](repeating: Byte(bitPattern: 0xab), count: length))
-            let encoded = `MessagePack.Value Tests`.encoded(value)
+            let encoded = try `MessagePack.Value Tests`.encoded(value)
             #expect(Array(encoded.prefix(header.count)) == header)
             #expect(encoded.count == header.count + length)
             #expect(try MessagePack.Value(decoding: value.bytes) == value)
@@ -123,10 +123,10 @@ extension `MessagePack.Value Tests` {
         func `a count picks the fixed, 16 or 32 format of arrays and maps`(_ count: Int, _ array: [UInt8], _ map: [UInt8]) throws {
             let elements = MessagePack.Value.array([MessagePack.Value](repeating: nil, count: count))
             let pairs = MessagePack.Value.map([MessagePack.Pair](repeating: MessagePack.Pair(nil, .boolean(true)), count: count))
-            #expect(`MessagePack.Value Tests`.header(elements, array.count) == array)
-            #expect(`MessagePack.Value Tests`.encoded(elements).count == array.count + count)
-            #expect(`MessagePack.Value Tests`.header(pairs, map.count) == map)
-            #expect(`MessagePack.Value Tests`.encoded(pairs).count == map.count + 2 * count)
+            #expect(try `MessagePack.Value Tests`.header(elements, array.count) == array)
+            #expect(try `MessagePack.Value Tests`.encoded(elements).count == array.count + count)
+            #expect(try `MessagePack.Value Tests`.header(pairs, map.count) == map)
+            #expect(try `MessagePack.Value Tests`.encoded(pairs).count == map.count + 2 * count)
             #expect(try MessagePack.Value(decoding: elements.bytes) == elements)
             #expect(try MessagePack.Value(decoding: pairs.bytes) == pairs)
         }
@@ -136,10 +136,54 @@ extension `MessagePack.Value Tests` {
             let value = MessagePack.Value.extension(
                 MessagePack.Extension(type: 7, data: [Byte](repeating: Byte(bitPattern: 1), count: length))
             )
-            let encoded = `MessagePack.Value Tests`.encoded(value)
+            let encoded = try `MessagePack.Value Tests`.encoded(value)
             #expect(Array(encoded.prefix(header.count)) == header)
             #expect(encoded.count == header.count + length)
             #expect(try MessagePack.Value(decoding: value.bytes) == value)
+        }
+    }
+
+    @Suite
+    struct `Lengths` {
+        static let huge = 1 << 32
+
+        static let value = MessagePack.Value.binary(
+            unsafe [Byte](unsafeUninitializedCapacity: huge) { _, count in count = huge }
+        )
+
+        @Test
+        func `a length over 32 bits is refused`() {
+            #expect(throws: MessagePack.Value.Error.length(Self.huge)) {
+                _ = try Self.value.bytes
+            }
+        }
+
+        @Test
+        func `a refused value leaves the bytes before it as they were`() {
+            var bytes = `MessagePack.Value Tests`.bytes([0xc0, 0x01])
+            #expect(throws: MessagePack.Value.Error.length(Self.huge)) {
+                try MessagePack.Value.array([1, .map([MessagePack.Pair("a", Self.value)])]).encode(into: &bytes)
+            }
+            #expect(bytes == `MessagePack.Value Tests`.bytes([0xc0, 0x01]))
+        }
+
+        @Test
+        func `a value is added after the bytes before it`() throws {
+            var bytes = `MessagePack.Value Tests`.bytes([0xc0])
+            try MessagePack.Value.array([1, 2]).encode(into: &bytes)
+            #expect(bytes == `MessagePack.Value Tests`.bytes([0xc0, 0x92, 0x01, 0x02]))
+        }
+    }
+
+    @Suite
+    struct `Equality` {
+        @Test
+        func `values of different kinds are not equal`() {
+            #expect(MessagePack.Value.nil != .boolean(false))
+            #expect(MessagePack.Value.integer(1) != .float64(1))
+            #expect(MessagePack.Value.float32(1) != .float64(1))
+            #expect(MessagePack.Value.string("") != .binary([]))
+            #expect(MessagePack.Value.array([]) != .map([]))
         }
     }
 
@@ -153,7 +197,7 @@ extension `MessagePack.Value Tests` {
             ]
             let value = try MessagePack.Value(decoding: `MessagePack.Value Tests`.bytes(input))
             #expect(value == ["compact": .boolean(true), "schema": 0])
-            #expect(`MessagePack.Value Tests`.encoded(value) == input)
+            #expect(try `MessagePack.Value Tests`.encoded(value) == input)
         }
 
         @Test
@@ -161,7 +205,7 @@ extension `MessagePack.Value Tests` {
             let input: [UInt8] = [0x83, 0x02, 0xa1, 0x62, 0x01, 0xa1, 0x61, 0x02, 0xa1, 0x63]
             let value = try MessagePack.Value(decoding: `MessagePack.Value Tests`.bytes(input))
             #expect(value == .map([MessagePack.Pair(2, "b"), MessagePack.Pair(1, "a"), MessagePack.Pair(2, "c")]))
-            #expect(`MessagePack.Value Tests`.encoded(value) == input)
+            #expect(try `MessagePack.Value Tests`.encoded(value) == input)
         }
 
         @Test
@@ -215,6 +259,25 @@ extension `MessagePack.Value Tests` {
         }
 
         @Test
+        func `maps nest to 512 levels and are refused beyond`() throws {
+            let level: [UInt8] = [0x81, 0x01]
+            let deepest = Array([[UInt8]](repeating: level, count: 512).joined()) + [0xc0]
+            _ = try MessagePack.Value(decoding: `MessagePack.Value Tests`.bytes(deepest))
+            #expect(throws: MessagePack.Value.Error.depth(offset: 1024)) {
+                _ = try MessagePack.Value(decoding: `MessagePack.Value Tests`.bytes(level + deepest))
+            }
+        }
+
+        @Test
+        func `nested counts far past the input are truncation`() {
+            let levels = Array([[UInt8]](repeating: [0xdd, 0xff, 0xff, 0xff, 0xff], count: 500).joined())
+            let input = `MessagePack.Value Tests`.bytes(levels + [UInt8](repeating: 0x01, count: 100_000))
+            #expect(throws: MessagePack.Value.Error.read(.truncated(offset: 102_500))) {
+                _ = try MessagePack.Value(decoding: input)
+            }
+        }
+
+        @Test
         func `a larger format than needed is read and written back in the smallest`() throws {
             let cases: [([UInt8], [UInt8])] = [
                 ([0xd0, 0x05], [0x05]),
@@ -226,17 +289,17 @@ extension `MessagePack.Value Tests` {
             ]
             for (input, smallest) in cases {
                 let value = try MessagePack.Value(decoding: `MessagePack.Value Tests`.bytes(input))
-                #expect(`MessagePack.Value Tests`.encoded(value) == smallest)
+                #expect(try `MessagePack.Value Tests`.encoded(value) == smallest)
             }
         }
 
         @Test
         func `a document with every format reads, writes and reads back equal`() throws {
             let value = try MessagePack.Value(decoding: `MessagePack.Value Tests`.bytes(`MessagePack.Reader Tests`.document))
-            let written = value.bytes
+            let written = try value.bytes
             let again = try MessagePack.Value(decoding: written)
             #expect(again == value)
-            #expect(again.bytes == written)
+            #expect(try again.bytes == written)
         }
 
         @Test
@@ -248,10 +311,10 @@ extension `MessagePack.Value Tests` {
                 [[], [:], ["key": [1, 2, 3]]],
                 .extension(MessagePack.Extension(type: -128, data: [])),
             ]
-            let written = value.bytes
+            let written = try value.bytes
             let read = try MessagePack.Value(decoding: written)
             #expect(read == value)
-            #expect(read.bytes == written)
+            #expect(try read.bytes == written)
         }
     }
 

@@ -38,6 +38,7 @@ extension MessagePack.Value {
 
     public init(reading reader: inout MessagePack.Reader) throws(Error) {
         var frames: [Frame] = []
+        var budget = reader.bytes.count
         while true {
             let start = reader.offset
             let token: MessagePack.Token
@@ -70,16 +71,16 @@ extension MessagePack.Value {
                 value = .float64(double)
 
             case .string(let range):
-                guard let string = String(validating: reader.bytes[range].lazy.map(\.bitPattern), as: UTF8.self) else {
+                guard let string = String(validating: reader.slice(range).lazy.map(\.bitPattern), as: UTF8.self) else {
                     throw .utf8(offset: start)
                 }
                 value = .string(string)
 
             case .binary(let range):
-                value = .binary(Array(reader.bytes[range]))
+                value = .binary(Array(reader.slice(range)))
 
             case .extension(let type, let range):
-                value = .extension(MessagePack.Extension(type: type, data: Array(reader.bytes[range])))
+                value = .extension(MessagePack.Extension(type: type, data: Array(reader.slice(range))))
 
             case .array(let count):
                 guard count > 0 else {
@@ -87,7 +88,7 @@ extension MessagePack.Value {
                     break
                 }
                 guard frames.count < Self.depth else { throw .depth(offset: start) }
-                frames.append(Frame(kind: .array, count: UInt64(count), limit: reader.bytes.count - reader.offset))
+                frames.append(Frame(kind: .array, count: UInt64(count), budget: &budget))
                 continue
 
             case .map(let count):
@@ -96,14 +97,16 @@ extension MessagePack.Value {
                     break
                 }
                 guard frames.count < Self.depth else { throw .depth(offset: start) }
-                frames.append(Frame(kind: .map, count: 2 * UInt64(count), limit: reader.bytes.count - reader.offset))
+                frames.append(Frame(kind: .map, count: 2 * UInt64(count), budget: &budget))
                 continue
             }
-            while let last = frames.indices.last {
-                frames[last].elements.append(value)
-                frames[last].remaining -= 1
-                guard frames[last].remaining == 0 else { break }
-                value = frames.removeLast().value
+            while var frame = frames.popLast() {
+                frame.elements.append(value)
+                guard frame.isComplete else {
+                    frames.append(frame)
+                    break
+                }
+                value = frame.value
             }
             if frames.isEmpty {
                 self = value
@@ -116,12 +119,24 @@ extension MessagePack.Value {
 extension MessagePack.Value {
 
     public var bytes: [Byte] {
-        var bytes: [Byte] = []
-        encode(into: &bytes)
-        return bytes
+        get throws(Error) {
+            var bytes: [Byte] = []
+            try write(into: &bytes)
+            return bytes
+        }
     }
 
-    public func encode(into bytes: inout [Byte]) {
+    public func encode(into bytes: inout [Byte]) throws(Error) {
+        let start = bytes.count
+        do throws(Error) {
+            try write(into: &bytes)
+        } catch {
+            bytes = Array(bytes.prefix(start))
+            throw error
+        }
+    }
+
+    private func write(into bytes: inout [Byte]) throws(Error) {
         switch self {
         case .nil:
             bytes.append(Byte(bitPattern: 0xc0))
@@ -130,94 +145,117 @@ extension MessagePack.Value {
             bytes.append(Byte(bitPattern: boolean ? 0xc3 : 0xc2))
 
         case .integer(let integer):
-            Self.encode(integer, into: &bytes)
+            Self.write(integer, into: &bytes)
 
         case .float32(let float):
-            bytes.append(Byte(bitPattern: 0xca))
-            Self.append(UInt64(float.bitPattern), width: 4, to: &bytes)
+            Self.header(0xca, float.bitPattern, to: &bytes)
 
         case .float64(let double):
-            bytes.append(Byte(bitPattern: 0xcb))
-            Self.append(double.bitPattern, width: 8, to: &bytes)
+            Self.header(0xcb, double.bitPattern, to: &bytes)
 
         case .string(let string):
-            let length = Self.length(string.utf8.count)
-            switch length {
-            case ...31:
-                bytes.append(Byte(bitPattern: 0xa0 | UInt8(length)))
-
-            case ...0xff:
-                Self.header(0xd9, length, width: 1, to: &bytes)
-
-            case ...0xffff:
-                Self.header(0xda, length, width: 2, to: &bytes)
-
-            default:
-                Self.header(0xdb, length, width: 4, to: &bytes)
-            }
-            bytes.append(contentsOf: string.utf8.lazy.map(Byte.init(bitPattern:)))
+            try Self.write(string, into: &bytes)
 
         case .binary(let binary):
-            Self.sized(0xc4, Self.length(binary.count), to: &bytes)
-            bytes.append(contentsOf: binary)
+            try Self.write(binary, into: &bytes)
 
         case .array(let elements):
-            Self.counted(0x90, 0xdc, Self.length(elements.count), to: &bytes)
-            for element in elements {
-                element.encode(into: &bytes)
-            }
+            try Self.write(elements, into: &bytes)
 
         case .map(let pairs):
-            Self.counted(0x80, 0xde, Self.length(pairs.count), to: &bytes)
-            for pair in pairs {
-                pair.key.encode(into: &bytes)
-                pair.value.encode(into: &bytes)
-            }
+            try Self.write(pairs, into: &bytes)
 
         case .extension(let `extension`):
-            let length = Self.length(`extension`.data.count)
-            switch length {
-            case 1:
-                bytes.append(Byte(bitPattern: 0xd4))
-
-            case 2:
-                bytes.append(Byte(bitPattern: 0xd5))
-
-            case 4:
-                bytes.append(Byte(bitPattern: 0xd6))
-
-            case 8:
-                bytes.append(Byte(bitPattern: 0xd7))
-
-            case 16:
-                bytes.append(Byte(bitPattern: 0xd8))
-
-            default:
-                Self.sized(0xc7, length, to: &bytes)
-            }
-            bytes.append(Byte(bitPattern: UInt8(bitPattern: `extension`.type)))
-            bytes.append(contentsOf: `extension`.data)
+            try Self.write(`extension`, into: &bytes)
         }
     }
 
-    private static func encode(_ integer: MessagePack.Integer, into bytes: inout [Byte]) {
+    @inline(never)
+    private static func write(_ string: String, into bytes: inout [Byte]) throws(Error) {
+        let length = try length(string.utf8.count)
+        switch length {
+        case ...31:
+            bytes.append(Byte(bitPattern: 0xa0 | UInt8(truncatingIfNeeded: length)))
+
+        case ...0xff:
+            header(0xd9, UInt8(truncatingIfNeeded: length), to: &bytes)
+
+        case ...0xffff:
+            header(0xda, UInt16(truncatingIfNeeded: length), to: &bytes)
+
+        default:
+            header(0xdb, length, to: &bytes)
+        }
+        bytes.append(contentsOf: string.utf8.lazy.map(Byte.init(bitPattern:)))
+    }
+
+    @inline(never)
+    private static func write(_ binary: [Byte], into bytes: inout [Byte]) throws(Error) {
+        sized(0xc4, 0xc5, 0xc6, try length(binary.count), to: &bytes)
+        bytes.append(contentsOf: binary)
+    }
+
+    @inline(never)
+    private static func write(_ elements: [Self], into bytes: inout [Byte]) throws(Error) {
+        counted(0x90, 0xdc, 0xdd, try length(elements.count), to: &bytes)
+        for element in elements {
+            try element.write(into: &bytes)
+        }
+    }
+
+    @inline(never)
+    private static func write(_ pairs: [MessagePack.Pair], into bytes: inout [Byte]) throws(Error) {
+        counted(0x80, 0xde, 0xdf, try length(pairs.count), to: &bytes)
+        for pair in pairs {
+            try pair.key.write(into: &bytes)
+            try pair.value.write(into: &bytes)
+        }
+    }
+
+    @inline(never)
+    private static func write(_ extension: MessagePack.Extension, into bytes: inout [Byte]) throws(Error) {
+        let length = try length(`extension`.data.count)
+        switch length {
+        case 1:
+            bytes.append(Byte(bitPattern: 0xd4))
+
+        case 2:
+            bytes.append(Byte(bitPattern: 0xd5))
+
+        case 4:
+            bytes.append(Byte(bitPattern: 0xd6))
+
+        case 8:
+            bytes.append(Byte(bitPattern: 0xd7))
+
+        case 16:
+            bytes.append(Byte(bitPattern: 0xd8))
+
+        default:
+            sized(0xc7, 0xc8, 0xc9, length, to: &bytes)
+        }
+        bytes.append(Byte(bitPattern: UInt8(bitPattern: `extension`.type)))
+        bytes.append(contentsOf: `extension`.data)
+    }
+
+    private static func write(_ integer: MessagePack.Integer, into bytes: inout [Byte]) {
         let magnitude = integer.magnitude
         if !integer.negative {
             switch magnitude {
             case ...0x7f:
-                bytes.append(Byte(bitPattern: UInt8(magnitude)))
+                bytes.append(Byte(bitPattern: UInt8(truncatingIfNeeded: magnitude)))
 
             case ...0xff:
-                header(0xcc, magnitude, width: 1, to: &bytes)
+                header(0xcc, UInt8(truncatingIfNeeded: magnitude), to: &bytes)
 
             case ...0xffff:
-                header(0xcd, magnitude, width: 2, to: &bytes)
+                header(0xcd, UInt16(truncatingIfNeeded: magnitude), to: &bytes)
 
             case ...0xffff_ffff:
-                header(0xce, magnitude, width: 4, to: &bytes)
+                header(0xce, UInt32(truncatingIfNeeded: magnitude), to: &bytes)
 
             default:
-                header(0xcf, magnitude, width: 8, to: &bytes)
+                header(0xcf, magnitude, to: &bytes)
             }
             return
         }
@@ -227,61 +265,63 @@ extension MessagePack.Value {
             bytes.append(Byte(bitPattern: UInt8(truncatingIfNeeded: pattern)))
 
         case ...0x80:
-            header(0xd0, pattern, width: 1, to: &bytes)
+            header(0xd0, UInt8(truncatingIfNeeded: pattern), to: &bytes)
 
         case ...0x8000:
-            header(0xd1, pattern, width: 2, to: &bytes)
+            header(0xd1, UInt16(truncatingIfNeeded: pattern), to: &bytes)
 
         case ...0x8000_0000:
-            header(0xd2, pattern, width: 4, to: &bytes)
+            header(0xd2, UInt32(truncatingIfNeeded: pattern), to: &bytes)
 
         default:
-            header(0xd3, pattern, width: 8, to: &bytes)
+            header(0xd3, pattern, to: &bytes)
         }
     }
 
-    private static func length(_ count: Int) -> UInt64 {
-        guard let length = UInt64(exactly: count), length <= 0xffff_ffff else {
-            preconditionFailure()
-        }
+    private static func length(_ count: Int) throws(Error) -> UInt32 {
+        guard let length = UInt32(exactly: count) else { throw .length(count) }
         return length
     }
 
-    private static func sized(_ format: UInt8, _ length: UInt64, to bytes: inout [Byte]) {
-        switch length {
-        case ...0xff:
-            header(format, length, width: 1, to: &bytes)
-
-        case ...0xffff:
-            header(format + 1, length, width: 2, to: &bytes)
-
-        default:
-            header(format + 2, length, width: 4, to: &bytes)
+    private static func sized(
+        _ small: UInt8,
+        _ medium: UInt8,
+        _ large: UInt8,
+        _ length: UInt32,
+        to bytes: inout [Byte]
+    ) {
+        if length <= 0xff {
+            header(small, UInt8(truncatingIfNeeded: length), to: &bytes)
+        } else {
+            wide(medium, large, length, to: &bytes)
         }
     }
 
-    private static func counted(_ fixed: UInt8, _ format: UInt8, _ count: UInt64, to bytes: inout [Byte]) {
-        switch count {
-        case ...15:
-            bytes.append(Byte(bitPattern: fixed | UInt8(count)))
-
-        case ...0xffff:
-            header(format, count, width: 2, to: &bytes)
-
-        default:
-            header(format + 1, count, width: 4, to: &bytes)
+    private static func counted(
+        _ fixed: UInt8,
+        _ medium: UInt8,
+        _ large: UInt8,
+        _ count: UInt32,
+        to bytes: inout [Byte]
+    ) {
+        if count <= 15 {
+            bytes.append(Byte(bitPattern: fixed | UInt8(truncatingIfNeeded: count)))
+        } else {
+            wide(medium, large, count, to: &bytes)
         }
     }
 
-    private static func header(_ format: UInt8, _ value: UInt64, width: Int, to bytes: inout [Byte]) {
+    private static func wide(_ medium: UInt8, _ large: UInt8, _ length: UInt32, to bytes: inout [Byte]) {
+        if length <= 0xffff {
+            header(medium, UInt16(truncatingIfNeeded: length), to: &bytes)
+        } else {
+            header(large, length, to: &bytes)
+        }
+    }
+
+    private static func header(_ format: UInt8, _ value: some FixedWidthInteger, to bytes: inout [Byte]) {
         bytes.append(Byte(bitPattern: format))
-        append(value, width: width, to: &bytes)
-    }
-
-    private static func append(_ value: UInt64, width: Int, to bytes: inout [Byte]) {
-        for shift in stride(from: (width - 1) * 8, through: 0, by: -8) {
-            bytes.append(Byte(bitPattern: UInt8(truncatingIfNeeded: value >> UInt64(shift))))
-        }
+        bytes.append(bigEndian: value)
     }
 }
 

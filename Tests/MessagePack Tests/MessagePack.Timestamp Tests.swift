@@ -30,7 +30,7 @@ extension `MessagePack.Timestamp Tests` {
         ) throws {
             let timestamp = try MessagePack.Timestamp(seconds: seconds, nanoseconds: nanoseconds)
             let value = MessagePack.Value.extension(MessagePack.Extension(timestamp))
-            #expect(value.bytes.map(\.bitPattern) == expected)
+            #expect(try value.bytes.map(\.bitPattern) == expected)
             guard case .extension(let read) = try MessagePack.Value(decoding: [Byte](bitPatterns: expected)) else {
                 Issue.record("not an extension")
                 return

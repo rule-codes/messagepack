@@ -3,25 +3,18 @@ import Byte
 extension MessagePack.Extension {
 
     public init(_ timestamp: MessagePack.Timestamp) {
-        let nanoseconds = UInt64(timestamp.nanoseconds)
         var data: [Byte] = []
         if timestamp.seconds >= 0, timestamp.seconds >> 34 == 0 {
-            let packed = nanoseconds << 34 | UInt64(timestamp.seconds)
+            let packed = UInt64(timestamp.nanoseconds) << 34 | UInt64(timestamp.seconds)
             if packed >> 32 == 0 {
-                Self.append(packed, width: 4, to: &data)
+                data.append(bigEndian: UInt32(truncatingIfNeeded: packed))
             } else {
-                Self.append(packed, width: 8, to: &data)
+                data.append(bigEndian: packed)
             }
         } else {
-            Self.append(nanoseconds, width: 4, to: &data)
-            Self.append(UInt64(bitPattern: timestamp.seconds), width: 8, to: &data)
+            data.append(bigEndian: timestamp.nanoseconds)
+            data.append(bigEndian: timestamp.seconds)
         }
         self.init(type: MessagePack.Timestamp.type, data: data)
-    }
-
-    private static func append(_ value: UInt64, width: Int, to data: inout [Byte]) {
-        for shift in stride(from: (width - 1) * 8, through: 0, by: -8) {
-            data.append(Byte(bitPattern: UInt8(truncatingIfNeeded: value >> UInt64(shift))))
-        }
     }
 }

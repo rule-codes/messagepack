@@ -21,9 +21,8 @@ extension MessagePack.Reader {
 
     public mutating func next() throws(MessagePack.Error) -> MessagePack.Token? {
         let start = offset
-        guard start < bytes.count else { return nil }
-        let lead = bytes[start].bitPattern
-        var cursor = start + 1
+        guard let lead = byte(at: start)?.bitPattern else { return nil }
+        var cursor = start &+ 1
         let token: MessagePack.Token
         switch lead {
         case 0x00...0x7f:
@@ -51,11 +50,11 @@ extension MessagePack.Reader {
             token = .boolean(true)
 
         case 0xc4...0xc6:
-            let length = try integer(1 << (lead - 0xc4), &cursor, start)
+            let length = try integer(1 << (lead &- 0xc4), &cursor, start)
             token = .binary(try range(length, &cursor, start))
 
         case 0xc7...0xc9:
-            let length = try integer(1 << (lead - 0xc7), &cursor, start)
+            let length = try integer(1 << (lead &- 0xc7), &cursor, start)
             let type = Int8(truncatingIfNeeded: try integer(1, &cursor, start))
             token = .extension(type: type, data: try range(length, &cursor, start))
 
@@ -66,7 +65,7 @@ extension MessagePack.Reader {
             token = .float64(Double(bitPattern: try integer(8, &cursor, start)))
 
         case 0xcc...0xcf:
-            token = .unsigned(try integer(1 << (lead - 0xcc), &cursor, start))
+            token = .unsigned(try integer(1 << (lead &- 0xcc), &cursor, start))
 
         case 0xd0:
             token = .signed(Int64(Int8(truncatingIfNeeded: try integer(1, &cursor, start))))
@@ -82,10 +81,10 @@ extension MessagePack.Reader {
 
         case 0xd4...0xd8:
             let type = Int8(truncatingIfNeeded: try integer(1, &cursor, start))
-            token = .extension(type: type, data: try range(1 << UInt64(lead - 0xd4), &cursor, start))
+            token = .extension(type: type, data: try range(1 << UInt64(lead &- 0xd4), &cursor, start))
 
         case 0xd9...0xdb:
-            let length = try integer(1 << (lead - 0xd9), &cursor, start)
+            let length = try integer(1 << (lead &- 0xd9), &cursor, start)
             token = .string(try range(length, &cursor, start))
 
         case 0xdc, 0xdd:
@@ -108,10 +107,10 @@ extension MessagePack.Reader {
             pending -= 1
             switch token {
             case .array(let count):
-                pending += UInt64(count)
+                pending = min(pending &+ UInt64(count), UInt64(bytes.count))
 
             case .map(let count):
-                pending += 2 * UInt64(count)
+                pending = min(pending &+ 2 * UInt64(count), UInt64(bytes.count))
 
             default:
                 break
@@ -119,23 +118,30 @@ extension MessagePack.Reader {
         }
     }
 
+    private func byte(at position: Int) -> Byte? {
+        position < bytes.count ? bytes[position] : nil
+    }
+
     private func integer(_ width: UInt8, _ cursor: inout Int, _ start: Int) throws(MessagePack.Error) -> UInt64 {
-        let count = Int(width)
-        guard bytes.count - cursor >= count else { throw .truncated(offset: start) }
         var value: UInt64 = 0
-        for byte in bytes[cursor..<cursor + count] {
+        for _ in 0..<width {
+            guard let byte = byte(at: cursor) else { throw .truncated(offset: start) }
             value = value << 8 | UInt64(byte.bitPattern)
+            cursor &+= 1
         }
-        cursor += count
         return value
     }
 
     private func range(_ length: UInt64, _ cursor: inout Int, _ start: Int) throws(MessagePack.Error) -> Range<Int> {
-        guard let count = Int(exactly: length), count <= bytes.count - cursor else {
-            throw .truncated(offset: start)
-        }
-        defer { cursor += count }
-        return cursor..<cursor + count
+        let lower = cursor
+        let upper = lower &+ Int(clamping: length)
+        guard lower <= upper, upper <= bytes.count else { throw .truncated(offset: start) }
+        cursor = upper
+        return lower..<upper
+    }
+
+    func slice(_ range: Range<Int>) -> ArraySlice<Byte> {
+        bytes[range]
     }
 }
 

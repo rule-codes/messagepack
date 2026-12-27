@@ -132,6 +132,18 @@ extension `MessagePack.Reader Tests` {
         }
 
         @Test
+        func `skip refuses a count past the input where the input ends or is wrong`() {
+            var short = MessagePack.Reader(`MessagePack.Reader Tests`.bytes([0xdf, 0xff, 0xff, 0xff, 0xff, 0x01, 0x92, 0x01]))
+            #expect(throws: MessagePack.Error.truncated(offset: 8)) {
+                try short.skip()
+            }
+            var wrong = MessagePack.Reader(`MessagePack.Reader Tests`.bytes([0xdd, 0xff, 0xff, 0xff, 0xff, 0x01, 0xc1]))
+            #expect(throws: MessagePack.Error.unused(offset: 6)) {
+                try wrong.skip()
+            }
+        }
+
+        @Test
         func `the never used byte is refused with its offset`() throws {
             #expect(throws: MessagePack.Error.unused(offset: 0)) {
                 _ = try `MessagePack.Reader Tests`.token([0xc1])

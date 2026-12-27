@@ -1,0 +1,16 @@
+[
+  {
+    "place": "Sources/MessagePack/MessagePack.Reader.swift byte index",
+    "digest": "a92ae981a8f66659-073d9e0e6248f299",
+    "claim": "safe",
+    "reason": "The test position < bytes.count stands in front of it on the same line, and position is never negative: next() hands over offset, which starts at 0 in the one initializer and is only set to a cursor of next(), and integer(_:_:_:) hands over that cursor, which starts one past offset and only moves forward, by one per byte read there or to upper in range(_:_:_:), behind the guard lower <= upper.",
+    "writer": 9734
+  },
+  {
+    "place": "Sources/MessagePack/MessagePack.Reader.swift slice index",
+    "digest": "20c4a025eabec726-3c73a4272134e867",
+    "claim": "safe",
+    "reason": "The function is internal and its only caller, MessagePack.Value.init(reading:), hands over a range of the token that reader.next() has just returned for the same bytes, which are a let. Every such range is made in MessagePack.Reader.range(_:_:_:), whose guard lower <= upper, upper <= bytes.count refuses an end past the bytes, and lower is a cursor that starts at offset 0 and only moves forward.",
+    "writer": 9734
+  }
+]

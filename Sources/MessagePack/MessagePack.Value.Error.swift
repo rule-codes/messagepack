@@ -9,5 +9,7 @@ extension MessagePack.Value {
         case depth(offset: Int)
 
         case trailing(offset: Int)
+
+        case length(Int)
     }
 }
