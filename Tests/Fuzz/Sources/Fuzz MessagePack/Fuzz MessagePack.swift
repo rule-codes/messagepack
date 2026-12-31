@@ -1,5 +1,6 @@
 import Byte
 import Fuzz_Support
+import Memory_Peak_Test_Support
 import MessagePack
 
 /// Reads one value, within a fixed multiple of the input's size in memory. Skipping it ends where reading it ends,
@@ -16,7 +17,7 @@ public func fuzz(_ data: UnsafePointer<UInt8>?, _ size: Int) -> CInt {
     var reader = start
     let value: MessagePack.Value
     do throws(MessagePack.Value.Error) {
-        value = try Memory.within(16_384 + bytes.count * 256) { () throws(MessagePack.Value.Error) in
+        value = try Memory.Peak.within(Cardinal(UInt(16_384 + bytes.count * 256))) { () throws(MessagePack.Value.Error) in
             try MessagePack.Value(reading: &reader)
         }
     } catch .read {
