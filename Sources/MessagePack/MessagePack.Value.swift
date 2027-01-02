@@ -186,7 +186,7 @@ extension MessagePack.Value {
         default:
             header(0xdb, length, to: &bytes)
         }
-        bytes.append(contentsOf: string.utf8.lazy.map(Byte.init(bitPattern:)))
+        bytes.append(utf8: string)
     }
 
     @inline(never)
